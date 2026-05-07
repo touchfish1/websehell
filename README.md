@@ -132,6 +132,37 @@ cd server && npm run build
 cd server && npm start
 ```
 
+### Docker / Docker 部署
+
+**Prerequisites / 环境要求**: Docker & Docker Compose
+
+```bash
+# Build and start (generates a random SERVER_SECRET on first run)
+# 构建并启动（首次运行自动生成 SERVER_SECRET）
+./docker-build.sh
+
+# Or manually / 或手动执行:
+SERVER_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+docker compose up -d --build
+
+# Stop / 停止
+docker compose down
+
+# View logs / 查看日志
+docker compose logs -f
+```
+
+The container exposes port **5003** and persists the SQLite database in a Docker volume.
+
+容器暴露 5003 端口，SQLite 数据库持久化存储在 Docker Volume 中。
+
+> ⚠️ **Important**: The `SERVER_SECRET` is used to encrypt stored SSH keys and database passwords.
+> It is auto-generated on first start and persisted to the data volume.
+> If the volume is lost, saved credentials cannot be decrypted.
+>
+> ⚠️ **重要**: `SERVER_SECRET` 用于加密存储的 SSH 密钥和数据库密码。
+> 首次启动时自动生成并持久化到数据卷中。如果卷丢失，已保存的凭据将无法解密。
+
 ## Project Structure / 项目结构
 
 ```
