@@ -1,0 +1,5 @@
+{
+  "name": "webshell",
+  "private": true,
+  "workspaces": ["client", "server", "shared"]
+}
