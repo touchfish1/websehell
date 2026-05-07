@@ -36,10 +36,20 @@ export async function initDatabase() {
       key_id TEXT,
       password_encrypted TEXT,
       group_name TEXT DEFAULT 'Default',
+      is_pinned INTEGER DEFAULT 0,
+      sort_order INTEGER DEFAULT 0,
+      group_color TEXT,
+      group_icon TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )
   `)
+
+  // Migration: add columns for existing databases (safe to ignore if already present)
+  try { sqlDb.run('ALTER TABLE connections ADD COLUMN is_pinned INTEGER DEFAULT 0') } catch {}
+  try { sqlDb.run('ALTER TABLE connections ADD COLUMN sort_order INTEGER DEFAULT 0') } catch {}
+  try { sqlDb.run('ALTER TABLE connections ADD COLUMN group_color TEXT') } catch {}
+  try { sqlDb.run('ALTER TABLE connections ADD COLUMN group_icon TEXT') } catch {}
 
   sqlDb.run(`
     CREATE TABLE IF NOT EXISTS ssh_keys (
@@ -57,22 +67,70 @@ export async function initDatabase() {
     )
   `)
 
-  // Periodic save to disk (every 5 seconds)
+  // Create database_connections table
+  sqlDb.run(`CREATE TABLE IF NOT EXISTS database_connections (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'mysql',
+    host TEXT NOT NULL,
+    port INTEGER NOT NULL DEFAULT 3306,
+    username TEXT NOT NULL,
+    password_encrypted TEXT,
+    default_database TEXT,
+    ssh_connection_id TEXT,
+    group_name TEXT DEFAULT 'Default',
+    sort_order INTEGER DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`)
+
+  // Mark dirty after write operations (Drizzle uses sqlDb.prepare, not sqlDb.run)
   let dirty = false
+
+  const origPrepare = sqlDb.prepare.bind(sqlDb)
+  sqlDb.prepare = ((sql: string) => {
+    const stmt = origPrepare(sql)
+    const origRun = stmt.run.bind(stmt)
+    stmt.run = (...args: any[]) => {
+      dirty = true
+      return origRun(...args)
+    }
+    return stmt
+  }) as any
+
+  const origExec = sqlDb.exec.bind(sqlDb)
+  sqlDb.exec = ((sql: string) => {
+    dirty = true
+    return origExec(sql)
+  }) as any
+
+  const origRun = sqlDb.run.bind(sqlDb)
+  sqlDb.run = ((sql: string, params?: any) => {
+    dirty = true
+    return origRun(sql, params)
+  }) as any
+
+  // Periodic save to disk (every 3 seconds)
   setInterval(() => {
     if (!dirty) return
     const data = sqlDb.export()
     fs.writeFileSync(dbPath, Buffer.from(data))
     dirty = false
-  }, 5000)
+  }, 3000)
 
-  // Mark dirty after write operations
-  const origRun = sqlDb.run.bind(sqlDb)
-  sqlDb.run = ((sql: string, params?: any) => {
-    const result = origRun(sql, params)
-    dirty = true
-    return result
-  }) as any
+  // Save on exit (SIGBREAK for Windows, SIGINT for Ctrl+C, SIGTERM for Unix)
+  const saveOnExit = () => {
+    try {
+      if (dirty) {
+        const data = sqlDb.export()
+        fs.writeFileSync(dbPath, Buffer.from(data))
+      }
+    } catch {}
+    process.exit(0)
+  }
+  process.on('SIGINT', saveOnExit)
+  process.on('SIGTERM', saveOnExit)
+  process.on('SIGBREAK', saveOnExit)
 
   const db = drizzle(sqlDb, { schema })
   _db = db

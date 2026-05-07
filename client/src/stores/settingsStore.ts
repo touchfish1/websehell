@@ -13,6 +13,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   fontSize: 14,
   fontFamily: 'Menlo, Monaco, monospace',
   keepAliveInterval: 10000,
+  terminalTheme: 'github-dark',
   loaded: false,
 
   fetch: async () => {

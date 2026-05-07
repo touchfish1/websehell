@@ -14,6 +14,7 @@ export function useWebSocket({ connectionId, onData }: UseWebSocketOptions) {
   const setTabStatus = useTerminalStore(s => s.setTabStatus)
 
   const connect = useCallback(() => {
+    shouldReconnect.current = true
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const host = window.location.host
     const url = `${protocol}//${host}/ws?connectionId=${connectionId}`

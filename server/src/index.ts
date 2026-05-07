@@ -14,12 +14,15 @@ import { SessionManager } from './ssh/manager.js'
 import { errorHandler } from './middleware/error.js'
 import { decrypt } from './lib/crypto.js'
 import { ensureSecret } from './ensure-secret.js'
+import { DatabaseManager } from './db/database-manager.js'
+import { createDatabaseRouter } from './routes/database.js'
 
 // Ensure SERVER_SECRET is set
 ensureSecret()
 
-const PORT = parseInt(process.env.SERVER_PORT || '3001')
+const PORT = parseInt(process.env.SERVER_PORT || '5003')
 const sessionManager = new SessionManager()
+const dbManager = new DatabaseManager()
 
 async function main() {
   // Init DB (async — loads sql.js WASM)
@@ -33,6 +36,7 @@ async function main() {
   app.use('/api/connections', createConnectionsRouter(db, schema))
   app.use('/api/keys', createKeysRouter(db, schema))
   app.use('/api/settings', createSettingsRouter(db, schema))
+  app.use('/api/databases', createDatabaseRouter(db, schema, dbManager))
 
   app.use(errorHandler)
 
@@ -60,12 +64,16 @@ async function main() {
 
   // Graceful shutdown
   const shutdown = () => {
+    console.log('\nShutting down...')
     sessionManager.destroyAll()
+    dbManager.destroyAll()
     server.close()
-    process.exit(0)
+    // Give db save interval a chance to flush, then exit
+    setTimeout(() => process.exit(0), 500)
   }
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
+  process.on('SIGBREAK', shutdown)
 }
 
 main().catch((err) => {

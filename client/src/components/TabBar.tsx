@@ -38,7 +38,8 @@ export function TabBar() {
               e.stopPropagation()
               closeTab(tab.connectionId)
               if (location.pathname.startsWith('/terminal/')) {
-                navigate('/')
+                const state = useTerminalStore.getState()
+                navigate(state.activeTabId ? `/terminal/${state.activeTabId}` : '/')
               }
             }}
             className="p-0.5 hover:bg-gray-700 rounded"

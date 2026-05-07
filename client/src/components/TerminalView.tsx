@@ -6,8 +6,11 @@ import 'xterm/css/xterm.css'
 import { useWebSocket } from '../hooks/useWebSocket'
 import { useTerminalStore } from '../stores/terminalStore'
 import { useConnectionStore } from '../stores/connectionStore'
+import { useSettingsStore } from '../stores/settingsStore'
+import { getTerminalTheme } from '../lib/themes'
 import { TabBar } from './TabBar'
 import { StatusBar } from './StatusBar'
+import { CommandSnippets } from './CommandSnippets'
 
 export function TerminalView() {
   const { id } = useParams()
@@ -15,6 +18,7 @@ export function TerminalView() {
   const xtermRef = useRef<{ term: Terminal; fit: FitAddon } | null>(null)
   const openTab = useTerminalStore(s => s.openTab)
   const connections = useConnectionStore(s => s.connections)
+  const settings = useSettingsStore()
 
   const conn = connections.find(c => c.id === id)
   const title = conn?.name || 'Terminal'
@@ -33,61 +37,59 @@ export function TerminalView() {
     onData: onTerminalData,
   })
 
+  // Keep a ref to sendJson so the terminal effect can use it without re-running
+  const sendJsonRef = useRef(sendJson)
+  sendJsonRef.current = sendJson
+
   // Initialize xterm.js
   useEffect(() => {
     if (!terminalRef.current || !id) return
 
+    const theme = getTerminalTheme(settings.terminalTheme || 'github-dark')
+
     const term = new Terminal({
       cursorBlink: true,
       cursorStyle: 'block',
-      fontSize: 14,
-      fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-      theme: {
-        background: '#0d1117',
-        foreground: '#c9d1d9',
-        cursor: '#c9d1d9',
-        selectionBackground: '#3b4252',
-        black: '#484f58',
-        red: '#ff7b72',
-        green: '#3fb950',
-        yellow: '#d29922',
-        blue: '#58a6ff',
-        magenta: '#bc8cff',
-        cyan: '#39c5cf',
-        white: '#b1bac4',
-        brightBlack: '#6e7681',
-        brightRed: '#ffa198',
-        brightGreen: '#56d364',
-        brightYellow: '#e3b341',
-        brightBlue: '#79c0ff',
-        brightMagenta: '#d2a8ff',
-        brightCyan: '#56d4dd',
-        brightWhite: '#f0f6fc',
-      },
+      fontSize: settings.fontSize,
+      fontFamily: settings.fontFamily || 'Menlo, Monaco, "Courier New", monospace',
+      theme: theme.colors,
     })
 
     const fit = new FitAddon()
     term.loadAddon(fit)
 
     term.open(terminalRef.current)
-    // Small delay to ensure the terminal is mounted before fitting
-    setTimeout(() => fit.fit(), 50)
+    // Fit and send terminal size to server after mount
+    setTimeout(() => {
+      try {
+        fit.fit()
+        sendJsonRef.current({ type: 'resize', cols: term.cols, rows: term.rows })
+      } catch {}
+    }, 50)
 
     // Send user input to WebSocket
     term.onData((data) => {
       send(data)
     })
 
-    // Send resize events
+    // Send resize events on window resize
     const onResize = () => {
-      try { fit.fit() } catch {}
-      sendJson({ type: 'resize', cols: term.cols, rows: term.rows })
+      try {
+        fit.fit()
+        sendJsonRef.current({ type: 'resize', cols: term.cols, rows: term.rows })
+      } catch {}
     }
     window.addEventListener('resize', onResize)
 
-    // Periodic resize check (for when container changes size)
+    // Periodic resize check (keeps terminal size in sync with container)
     const resizeInterval = setInterval(() => {
-      try { fit.fit() } catch {}
+      try {
+        const prev = { cols: term.cols, rows: term.rows }
+        fit.fit()
+        if (term.cols !== prev.cols || term.rows !== prev.rows) {
+          sendJsonRef.current({ type: 'resize', cols: term.cols, rows: term.rows })
+        }
+      } catch {}
     }, 2000)
 
     xtermRef.current = { term, fit }
@@ -106,6 +108,7 @@ export function TerminalView() {
       <div className="flex-1 relative">
         <div ref={terminalRef} className="absolute inset-0" />
       </div>
+      <CommandSnippets onSendCommand={(cmd) => send(cmd + '\n')} />
       <StatusBar />
     </div>
   )

@@ -9,9 +9,9 @@ interface ConnectionRecord {
   host: string
   port: number
   username: string
-  auth_type: string
-  key_id: string | null
-  password_encrypted: string | null
+  authType: string
+  keyId: string | null
+  passwordEncrypted: string | null
 }
 
 export function setupWebSocket(
@@ -41,10 +41,10 @@ export function setupWebSocket(
         username: conn.username,
       }
 
-      if (conn.auth_type === 'password' && conn.password_encrypted) {
-        credentials.password = decrypt(conn.password_encrypted)
-      } else if (conn.auth_type === 'key' && conn.key_id) {
-        const keyData = getPrivateKey(conn.key_id)
+      if (conn.authType === 'password' && conn.passwordEncrypted) {
+        credentials.password = decrypt(conn.passwordEncrypted)
+      } else if (conn.authType === 'key' && conn.keyId) {
+        const keyData = getPrivateKey(conn.keyId)
         if (keyData) credentials.privateKey = keyData
       }
 
@@ -71,20 +71,21 @@ export function setupWebSocket(
         }
       })
 
-      ws.on('message', (data: Buffer) => {
-        // Check if it's a JSON control message (starts with '{')
-        if (data.length > 0 && data[0] === 0x7b) {
+      ws.on('message', (data: string | Buffer) => {
+        const text = typeof data === 'string' ? data : Buffer.isBuffer(data) ? data.toString() : ''
+        if (text.length > 0 && text[0] === '{') {
           try {
-            const msg = JSON.parse(data.toString())
+            const msg = JSON.parse(text)
             if (msg.type === 'resize') {
               session.resize(msg.cols, msg.rows)
+              return
             } else if (msg.type === 'keepalive') {
               sessionManager.cancelDisconnect(session.sessionId)
+              return
             }
-          } catch { /* binary data, treat as input */ }
-        } else {
-          session.write(data.toString())
+          } catch { /* not JSON, treat as terminal input */ }
         }
+        session.write(text)
       })
 
       ws.on('close', () => {

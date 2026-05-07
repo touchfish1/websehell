@@ -12,6 +12,10 @@ export interface Connection {
   keyId: string | null
   hasPassword: boolean
   groupName: string
+  isPinned: boolean
+  sortOrder: number
+  groupColor?: string
+  groupIcon?: string
   createdAt: string
   updatedAt: string
 }
@@ -26,6 +30,9 @@ export interface CreateConnectionBody {
   password?: string
   keyId?: string
   groupName?: string
+  isPinned?: boolean
+  sortOrder?: number
+  groupColor?: string
 }
 
 // SSH key record (stored encrypted in DB)
@@ -48,7 +55,85 @@ export interface AppSettings {
   fontSize: number
   fontFamily: string
   keepAliveInterval: number
+  terminalTheme: string
 }
+
+// Database connection
+export interface DatabaseConnection {
+  id: string
+  name: string
+  type: DBType
+  host: string
+  port: number
+  username: string
+  hasPassword: boolean
+  defaultDatabase: string | null
+  sshConnectionId: string | null
+  groupName: string
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateDBConnectionBody {
+  name: string
+  type?: DBType
+  host: string
+  port?: number
+  username: string
+  password?: string
+  defaultDatabase?: string
+  sshConnectionId?: string
+  groupName?: string
+  sortOrder?: number
+}
+
+export interface QueryResult {
+  columns: string[]
+  rows: any[][]
+  rowCount: number
+  affectedRows?: number
+  duration: number
+}
+
+export interface ColumnInfo {
+  name: string
+  type: string
+  nullable: boolean
+  key: 'PRI' | 'UNI' | 'MUL' | ''
+  defaultValue: string | null
+  extra: string
+}
+
+export interface TableInfo {
+  name: string
+  type: 'TABLE' | 'VIEW'
+  comment: string
+}
+
+export interface SchemaInfo {
+  name: string
+}
+
+export type DBType = 'mysql' | 'postgresql' | 'redis'
+
+// Redis types
+export interface RedisKeyInfo {
+  key: string
+  type: 'string' | 'list' | 'set' | 'zset' | 'hash' | 'stream' | 'none'
+  encoding: string
+  idletime: number
+  ttl: number
+  length?: number
+}
+
+export interface RedisValue {
+  type: 'string' | 'list' | 'set' | 'zset' | 'hash' | 'stream' | 'none'
+  value: any
+  ttl: number
+}
+
+export type ExportFormat = 'csv' | 'json'
 
 // WebSocket message types
 export interface WSResizeMessage {

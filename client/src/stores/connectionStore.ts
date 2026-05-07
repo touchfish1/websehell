@@ -1,36 +1,28 @@
 import { create } from 'zustand'
-import type { Connection } from 'shared/types'
+import type { Connection, DatabaseConnection } from 'shared/types'
 import { api } from '../lib/api'
 
 interface ConnectionState {
   connections: Connection[]
-  loading: boolean
-  error: string | null
+  dbConnections: DatabaseConnection[]
   fetchConnections: () => Promise<void>
+  fetchDBConnections: () => Promise<void>
   deleteConnection: (id: string) => Promise<void>
 }
 
-export const useConnectionStore = create<ConnectionState>((set, get) => ({
+export const useConnectionStore = create<ConnectionState>((set) => ({
   connections: [],
-  loading: false,
-  error: null,
-
+  dbConnections: [],
   fetchConnections: async () => {
-    set({ loading: true, error: null })
-    try {
-      const connections = await api.getConnections()
-      set({ connections, loading: false })
-    } catch (err: any) {
-      set({ error: err.message, loading: false })
-    }
+    const connections = await api.getConnections()
+    set({ connections })
   },
-
-  deleteConnection: async (id) => {
-    try {
-      await api.deleteConnection(id)
-      set({ connections: get().connections.filter(c => c.id !== id) })
-    } catch (err: any) {
-      set({ error: err.message })
-    }
+  fetchDBConnections: async () => {
+    const dbConnections = await api.getDBConnections()
+    set({ dbConnections })
+  },
+  deleteConnection: async (id: string) => {
+    await api.deleteConnection(id)
+    set((s) => ({ connections: s.connections.filter(c => c.id !== id) }))
   },
 }))

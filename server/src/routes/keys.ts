@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { v4 as uuid } from 'uuid'
+import { eq } from 'drizzle-orm'
 import { encrypt } from '../lib/crypto.js'
 
 export function createKeysRouter(db: any, schema: any) {
@@ -24,7 +25,7 @@ export function createKeysRouter(db: any, schema: any) {
   })
 
   router.delete('/:id', (req, res) => {
-    db.delete(schema.sshKeys).where({ id: req.params.id }).run()
+    db.delete(schema.sshKeys).where(eq(schema.sshKeys.id, req.params.id)).run()
     res.status(204).send()
   })
 

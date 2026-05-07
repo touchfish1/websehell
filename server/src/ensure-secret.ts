@@ -4,7 +4,7 @@ import path from 'path'
 
 export function ensureSecret() {
   if (process.env.SERVER_SECRET) return
-  const envPath = path.join(process.cwd(), '..', '.env')
+  const envPath = path.join(process.cwd(), '.env')
   const secret = crypto.randomBytes(32).toString('hex')
   const line = `SERVER_SECRET=${secret}`
   try {
