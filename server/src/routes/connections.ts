@@ -28,14 +28,14 @@ export function createConnectionsRouter(db: any, schema: any) {
       host: body.host,
       port: body.port || 22,
       username: body.username,
-      auth_type: body.authType,
-      key_id: body.authType === 'key' ? body.keyId : null,
-      group_name: body.groupName || 'Default',
-      created_at: now,
-      updated_at: now,
+      authType: body.authType,
+      keyId: body.authType === 'key' ? body.keyId : null,
+      groupName: body.groupName || 'Default',
+      createdAt: now,
+      updatedAt: now,
     }
     if (body.authType === 'password' && body.password) {
-      data.password_encrypted = encrypt(body.password)
+      data.passwordEncrypted = encrypt(body.password)
     }
     db.insert(schema.connections).values(data).run()
     res.status(201).json(mapConnection(data))
@@ -52,13 +52,13 @@ export function createConnectionsRouter(db: any, schema: any) {
       host: body.host,
       port: body.port || 22,
       username: body.username,
-      auth_type: body.authType,
-      key_id: body.authType === 'key' ? body.keyId : null,
-      group_name: body.groupName || existing.group_name,
-      updated_at: now,
+      authType: body.authType,
+      keyId: body.authType === 'key' ? body.keyId : null,
+      groupName: body.groupName || existing.groupName,
+      updatedAt: now,
     }
     if (body.authType === 'password' && body.password) {
-      updates.password_encrypted = encrypt(body.password)
+      updates.passwordEncrypted = encrypt(body.password)
     }
     db.update(schema.connections)
       .set(updates)
@@ -89,11 +89,11 @@ function mapConnection(row: any) {
     host: row.host,
     port: row.port,
     username: row.username,
-    authType: row.auth_type,
-    keyId: row.key_id || null,
-    groupName: row.group_name || 'Default',
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    hasPassword: !!row.password_encrypted,
+    authType: row.authType,
+    keyId: row.keyId || null,
+    groupName: row.groupName || 'Default',
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    hasPassword: !!row.passwordEncrypted,
   }
 }

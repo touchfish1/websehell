@@ -7,7 +7,7 @@ export function createKeysRouter(db: any, schema: any) {
 
   router.get('/', (_req, res) => {
     const rows = db.select().from(schema.sshKeys).all()
-    res.json(rows.map((r: any) => ({ id: r.id, name: r.name, createdAt: r.created_at })))
+    res.json(rows.map((r: any) => ({ id: r.id, name: r.name, createdAt: r.createdAt })))
   })
 
   router.post('/', (req, res) => {
@@ -16,11 +16,11 @@ export function createKeysRouter(db: any, schema: any) {
     const data = {
       id: uuid(),
       name,
-      private_key_encrypted: encrypt(privateKey),
-      created_at: now,
+      privateKeyEncrypted: encrypt(privateKey),
+      createdAt: now,
     }
     db.insert(schema.sshKeys).values(data).run()
-    res.status(201).json({ id: data.id, name: data.name, createdAt: data.created_at })
+    res.status(201).json({ id: data.id, name: data.name, createdAt: data.createdAt })
   })
 
   router.delete('/:id', (req, res) => {

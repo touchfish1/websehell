@@ -19,58 +19,56 @@ import { ensureSecret } from './ensure-secret.js'
 ensureSecret()
 
 const PORT = parseInt(process.env.SERVER_PORT || '3001')
-
-// Init DB
-const db = initDatabase()
-
-// Init session manager
 const sessionManager = new SessionManager()
 
-// Create Express app
-const app = express()
-app.use(cors())
-app.use(express.json())
+async function main() {
+  // Init DB (async — loads sql.js WASM)
+  const db = await initDatabase()
 
-// API routes
-app.use('/api/connections', createConnectionsRouter(db, schema))
-app.use('/api/keys', createKeysRouter(db, schema))
-app.use('/api/settings', createSettingsRouter(db, schema))
+  const app = express()
+  app.use(cors())
+  app.use(express.json())
 
-// Error handler
-app.use(errorHandler)
+  // API routes
+  app.use('/api/connections', createConnectionsRouter(db, schema))
+  app.use('/api/keys', createKeysRouter(db, schema))
+  app.use('/api/settings', createSettingsRouter(db, schema))
 
-// Create HTTP server
-const server = http.createServer(app)
+  app.use(errorHandler)
 
-// Setup WebSocket
-const wss = new WebSocketServer({ server, path: '/ws' })
-setupWebSocket(
-  wss,
-  sessionManager,
-  (connectionId) => {
-    const row: any = db.select().from(schema.connections).where(eq(schema.connections.id, connectionId)).get()
-    return row || undefined
-  },
-  (keyId) => {
-    const row: any = db.select().from(schema.sshKeys).where(eq(schema.sshKeys.id, keyId)).get()
-    if (!row) return null
-    try { return decrypt(row.private_key_encrypted) } catch { return null }
+  const server = http.createServer(app)
+
+  // Setup WebSocket
+  const wss = new WebSocketServer({ server, path: '/ws' })
+  setupWebSocket(
+    wss,
+    sessionManager,
+    (connectionId) => {
+      const row: any = db.select().from(schema.connections).where(eq(schema.connections.id, connectionId)).get()
+      return row || undefined
+    },
+    (keyId) => {
+      const row: any = db.select().from(schema.sshKeys).where(eq(schema.sshKeys.id, keyId)).get()
+      if (!row) return null
+      try { return decrypt(row.private_key_encrypted) } catch { return null }
+    }
+  )
+
+  server.listen(PORT, () => {
+    console.log(`WebShell server running on http://localhost:${PORT}`)
+  })
+
+  // Graceful shutdown
+  const shutdown = () => {
+    sessionManager.destroyAll()
+    server.close()
+    process.exit(0)
   }
-)
+  process.on('SIGINT', shutdown)
+  process.on('SIGTERM', shutdown)
+}
 
-server.listen(PORT, () => {
-  console.log(`WebShell server running on http://localhost:${PORT}`)
-})
-
-// Graceful shutdown
-process.on('SIGINT', () => {
-  sessionManager.destroyAll()
-  server.close()
-  process.exit(0)
-})
-
-process.on('SIGTERM', () => {
-  sessionManager.destroyAll()
-  server.close()
-  process.exit(0)
+main().catch((err) => {
+  console.error('Failed to start server:', err)
+  process.exit(1)
 })

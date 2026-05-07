@@ -1,5 +1,12 @@
 {
   "name": "webshell",
   "private": true,
-  "workspaces": ["client", "server", "shared"]
+  "workspaces": [
+    "client",
+    "server",
+    "shared"
+  ],
+  "dependencies": {
+    "sql.js": "^1.14.1"
+  }
 }
