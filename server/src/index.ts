@@ -2,6 +2,8 @@ import 'dotenv/config'
 import express from 'express'
 import cors from 'cors'
 import http from 'http'
+import path from 'path'
+import fs from 'fs'
 import { WebSocketServer } from 'ws'
 import { eq } from 'drizzle-orm'
 import { initDatabase } from './db/index.js'
@@ -37,6 +39,16 @@ async function main() {
   app.use('/api/keys', createKeysRouter(db, schema))
   app.use('/api/settings', createSettingsRouter(db, schema))
   app.use('/api/databases', createDatabaseRouter(db, schema, dbManager))
+
+  // Production: serve built client static files
+  const publicDir = path.join(process.cwd(), 'public')
+  if (fs.existsSync(publicDir)) {
+    app.use(express.static(publicDir))
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/ws')) return next()
+      res.sendFile(path.join(publicDir, 'index.html'))
+    })
+  }
 
   app.use(errorHandler)
 

@@ -1,0 +1,27 @@
+version: "3.8"
+
+services:
+  webshell:
+    build: .
+    container_name: webshell
+    restart: unless-stopped
+    ports:
+      - "5003:5003"
+    volumes:
+      # Persist SQLite database and uploaded data
+      - webshell-data:/app/data
+    environment:
+      - SERVER_PORT=5003
+      # Generate a random secret on first deploy, then pin it for persistence
+      - SERVER_SECRET=${SERVER_SECRET:-}
+      - DATA_DIR=/app/data
+      - NODE_ENV=production
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5003/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  webshell-data:

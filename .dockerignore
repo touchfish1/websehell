@@ -1,0 +1,14 @@
+node_modules
+.git
+.gitignore
+.env
+.env.local
+*.md
+docs/
+data/
+dist/
+client/dist/
+server/dist/
+.vite/
+*.tsbuildinfo
+.DS_Store

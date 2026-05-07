@@ -1,6 +1,75 @@
 import Redis from 'ioredis'
+import { Buffer } from 'buffer'
 
 interface RedisConfig { host: string; port: number; username?: string; password?: string; db?: number }
+
+function isJDKSerialized(buf: Buffer): boolean {
+  return buf.length >= 4 && buf[0] === 0xAC && buf[1] === 0xED
+}
+
+function tryDecodeJDKString(buf: Buffer): string | null {
+  // JDK serialization: header (AC ED 00 05) + TC_STRING (0x74) + 2-byte length + UTF-8 content
+  // Search for TC_STRING entries in the byte stream
+  if (buf.length < 6) return null
+  let pos = 4 // skip header
+  while (pos <= buf.length - 3) {
+    if (buf[pos] === 0x74) {
+      // TC_STRING found
+      const len = buf.readUInt16BE(pos + 1)
+      if (len > 0 && pos + 3 + len <= buf.length) {
+        const str = buf.slice(pos + 3, pos + 3 + len).toString('utf8')
+        if (str.length > 0) return str
+      }
+    }
+    pos++
+  }
+  return null
+}
+
+function isBinaryContent(buf: Buffer): boolean {
+  for (let i = 0; i < buf.length && i < 1024; i++) {
+    const byte = buf[i]
+    // Null byte or control characters (except tab, newline, carriage return)
+    if (byte === 0 || (byte < 0x08) || (byte > 0x0D && byte < 0x20)) {
+      return true
+    }
+  }
+  return false
+}
+
+function formatBuffer(buf: Buffer | null | undefined): any {
+  if (buf === null || buf === undefined) return null
+  if (buf.length === 0) return ''
+
+  // JDK serialized
+  if (isJDKSerialized(buf)) {
+    const decoded = tryDecodeJDKString(buf)
+    return {
+      _encoding: 'jdk',
+      hex: buf.toString('hex').toUpperCase(),
+      decoded,
+    }
+  }
+
+  // Try UTF-8 decode, check for binary content
+  const str = buf.toString('utf8')
+  if (isBinaryContent(buf)) {
+    return {
+      _encoding: 'binary',
+      hex: buf.toString('hex').toUpperCase(),
+    }
+  }
+
+  // Check for replacement character (invalid UTF-8 sequences)
+  if (str.indexOf('�') >= 0) {
+    return {
+      _encoding: 'binary',
+      hex: buf.toString('hex').toUpperCase(),
+    }
+  }
+
+  return str
+}
 
 export class RedisManager {
   private clients = new Map<string, Redis>()
@@ -41,8 +110,18 @@ export class RedisManager {
   }
 
   async scanKeys(id: string, pattern: string, cursor: string = '0', count: number = 50): Promise<{ keys: string[]; cursor: string }> {
-    const [nextCursor, keys] = await this.getClient(id).scan(cursor, 'MATCH', pattern || '*', 'COUNT', count)
-    return { keys, cursor: nextCursor }
+    const client = this.getClient(id)
+    const [nextCursor, keys] = await client.scanBuffer(cursor, 'MATCH', pattern || '*', 'COUNT', count)
+    return {
+      keys: (keys as Buffer[]).map(k => {
+        const decoded = formatBuffer(k)
+        if (typeof decoded === 'object' && decoded !== null) {
+          return decoded.decoded || decoded.hex || k.toString('utf8')
+        }
+        return decoded as string
+      }),
+      cursor: String(nextCursor),
+    }
   }
 
   async getKeyInfo(id: string, key: string): Promise<{ type: string; ttl: number; encoding: string; length: number }> {
@@ -58,11 +137,37 @@ export class RedisManager {
   async getValue(id: string, key: string, type: string): Promise<any> {
     const client = this.getClient(id)
     switch (type) {
-      case 'string': return await client.get(key)
-      case 'hash': return await client.hgetall(key)
-      case 'list': return await client.lrange(key, 0, -1)
-      case 'set': return await client.smembers(key)
-      case 'zset': return await client.zrange(key, 0, -1, 'WITHSCORES')
+      case 'string': {
+        const buf = await client.getBuffer(key)
+        return formatBuffer(buf)
+      }
+      case 'hash': {
+        const raw = await client.hgetallBuffer(key)
+        const result: Record<string, any> = {}
+        for (const [field, val] of Object.entries(raw)) {
+          result[field] = formatBuffer(val as Buffer)
+        }
+        return result
+      }
+      case 'list': {
+        const items = await client.lrangeBuffer(key, 0, -1)
+        return (items as Buffer[]).map(buf => formatBuffer(buf))
+      }
+      case 'set': {
+        const members = await client.smembersBuffer(key)
+        return (members as Buffer[]).map(buf => formatBuffer(buf))
+      }
+      case 'zset': {
+        const items = await client.zrangeBuffer(key, 0, -1, 'WITHSCORES')
+        const result: any[] = []
+        for (let i = 0; i < (items as Buffer[]).length; i += 2) {
+          result.push({
+            member: formatBuffer(items[i] as Buffer),
+            score: (items[i + 1] as Buffer).toString(),
+          })
+        }
+        return result
+      }
       case 'stream': return await client.xrange(key, '-', '+')
       default: return null
     }
