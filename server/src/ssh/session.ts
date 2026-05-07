@@ -43,7 +43,7 @@ export class SSHSession extends EventEmitter {
       })
 
       this.client.on('error', (err) => {
-        this.emit('error', err)
+        try { this.emit('error', err) } catch { /* no error listener yet */ }
         reject(err)
       })
 

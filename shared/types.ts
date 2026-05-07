@@ -154,3 +154,60 @@ export interface WSEventMessage {
 
 export type WSClientMessage = WSResizeMessage | WSKeepAliveMessage
 export type WSServerMessage = WSEventMessage
+
+// SFTP types
+export interface SFTPEntry {
+  filename: string
+  longname: string
+  attrs: {
+    mode: number
+    size: number
+    uid: number
+    gid: number
+    atime: number
+    mtime: number
+    isDirectory: boolean
+    isFile: boolean
+    isSymbolicLink: boolean
+  }
+}
+
+export interface SFTPFileContent {
+  filename: string
+  content: string
+  isBinary: boolean
+  size: number
+}
+
+export interface SFTPRenameRequest {
+  source: string
+  destination: string
+}
+
+export interface SFTPChmodRequest {
+  path: string
+  mode: number
+}
+
+export interface SFTPMkdirRequest {
+  path: string
+}
+
+export interface SFTPDeleteRequest {
+  path: string
+}
+
+export interface SFTPWriteRequest {
+  path: string
+  content: string
+}
+
+export interface SFTPFileSearchResult {
+  path: string
+  filename: string
+  attrs: {
+    size: number
+    mtime: number
+    isDirectory: boolean
+  }
+}

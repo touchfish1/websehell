@@ -24,5 +24,10 @@ export const useConnectionStore = create<ConnectionState>((set) => ({
   deleteConnection: async (id: string) => {
     await api.deleteConnection(id)
     set((s) => ({ connections: s.connections.filter(c => c.id !== id) }))
+    // Also refresh from server to ensure consistency
+    try {
+      const connections = await api.getConnections()
+      set({ connections })
+    } catch {}
   },
 }))

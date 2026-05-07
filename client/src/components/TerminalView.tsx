@@ -58,14 +58,37 @@ export function TerminalView() {
     const fit = new FitAddon()
     term.loadAddon(fit)
 
-    term.open(terminalRef.current)
-    // Fit and send terminal size to server after mount
-    setTimeout(() => {
+    // Open terminal with retry if container has zero size
+    const openTerminal = () => {
+      if (!terminalRef.current) return
       try {
-        fit.fit()
-        sendJsonRef.current({ type: 'resize', cols: term.cols, rows: term.rows })
-      } catch {}
-    }, 50)
+        term.open(terminalRef.current)
+        try {
+          fit.fit()
+          sendJsonRef.current({ type: 'resize', cols: term.cols, rows: term.rows })
+        } catch {
+          // Retry fit after a frame if initial dimensions are zero
+          requestAnimationFrame(() => {
+            try {
+              fit.fit()
+              sendJsonRef.current({ type: 'resize', cols: term.cols, rows: term.rows })
+            } catch {}
+          })
+        }
+      } catch (err) {
+        // Retry once if open failed (container not ready)
+        setTimeout(() => {
+          if (!terminalRef.current) return
+          try {
+            term.open(terminalRef.current)
+            fit.fit()
+            sendJsonRef.current({ type: 'resize', cols: term.cols, rows: term.rows })
+          } catch {}
+        }, 100)
+      }
+    }
+
+    openTerminal()
 
     // Send user input to WebSocket
     term.onData((data) => {
@@ -105,7 +128,7 @@ export function TerminalView() {
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <TabBar />
-      <div className="flex-1 relative">
+      <div className="flex-1 relative min-h-[100px]">
         <div ref={terminalRef} className="absolute inset-0" />
       </div>
       <CommandSnippets onSendCommand={(cmd) => send(cmd + '\n')} />

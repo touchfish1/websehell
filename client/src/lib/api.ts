@@ -1,4 +1,4 @@
-import type { Connection, CreateConnectionBody, SSHKey, CreateKeyBody, AppSettings, DatabaseConnection as DBConnection, CreateDBConnectionBody, QueryResult, ColumnInfo, TableInfo, SchemaInfo } from 'shared/types'
+import type { Connection, CreateConnectionBody, SSHKey, CreateKeyBody, AppSettings, DatabaseConnection as DBConnection, CreateDBConnectionBody, QueryResult, ColumnInfo, TableInfo, SchemaInfo, SFTPEntry, SFTPFileContent, SFTPFileSearchResult } from 'shared/types'
 
 const BASE = '/api'
 
@@ -63,8 +63,13 @@ export const api = {
     request<TableInfo[]>(`/databases/${id}/tables?database=${encodeURIComponent(database)}`),
   getColumns: (id: string, database: string, table: string) =>
     request<ColumnInfo[]>(`/databases/${id}/columns?database=${encodeURIComponent(database)}&table=${encodeURIComponent(table)}`),
-  getTableData: (id: string, database: string, table: string, page?: number, pageSize?: number) =>
-    request<any>(`/databases/${id}/data?database=${encodeURIComponent(database)}&table=${encodeURIComponent(table)}&page=${page || 1}&pageSize=${pageSize || 50}`),
+  getTableData: (id: string, database: string, table: string, page?: number, pageSize?: number, sortColumn?: string, sortOrder?: string) => {
+    let url = `/databases/${id}/data?database=${encodeURIComponent(database)}&table=${encodeURIComponent(table)}&page=${page || 1}&pageSize=${pageSize || 50}`
+    if (sortColumn) url += `&sortColumn=${encodeURIComponent(sortColumn)}&sortOrder=${sortOrder || 'asc'}`
+    return request<any>(url)
+  },
+  updateCellData: (id: string, database: string, table: string, column: string, value: any, primaryKeyColumn: string, primaryKeyValue: any) =>
+    request<any>(`/databases/${id}/data/update`, { method: 'POST', body: JSON.stringify({ database, table, column, value, primaryKeyColumn, primaryKeyValue }) }),
   executeQuery: (id: string, sql: string, database?: string) =>
     request<QueryResult>(`/databases/${id}/query`, { method: 'POST', body: JSON.stringify({ sql, database }) }),
 
@@ -85,4 +90,47 @@ export const api = {
   // Export
   exportData: (id: string, sql: string, format: 'csv' | 'json', database?: string) =>
     request<any>(`/databases/${id}/export`, { method: 'POST', body: JSON.stringify({ sql, format, database }) }),
+
+  // SFTP
+  sftpConnect: (id: string) =>
+    request<{ success: boolean }>(`/sftp/${id}/connect`, { method: 'POST' }),
+  sftpDisconnect: (id: string) =>
+    request<{ success: boolean }>(`/sftp/${id}/disconnect`, { method: 'POST' }),
+  sftpStatus: (id: string) =>
+    request<{ connected: boolean }>(`/sftp/${id}/status`),
+  sftpListDir: (id: string, path: string) =>
+    request<{ entries: SFTPEntry[]; path: string }>(`/sftp/${id}/list?path=${encodeURIComponent(path)}`),
+  sftpStat: (id: string, path: string) =>
+    request<any>(`/sftp/${id}/stat?path=${encodeURIComponent(path)}`),
+  sftpReadFile: (id: string, path: string) =>
+    request<SFTPFileContent>(`/sftp/${id}/read?path=${encodeURIComponent(path)}`),
+  sftpWriteFile: (id: string, path: string, content: string) =>
+    request<{ success: boolean }>(`/sftp/${id}/write`, { method: 'POST', body: JSON.stringify({ path, content }) }),
+  sftpMkdir: (id: string, path: string) =>
+    request<{ success: boolean }>(`/sftp/${id}/mkdir`, { method: 'POST', body: JSON.stringify({ path }) }),
+  sftpRename: (id: string, source: string, destination: string) =>
+    request<{ success: boolean }>(`/sftp/${id}/rename`, { method: 'POST', body: JSON.stringify({ source, destination }) }),
+  sftpDeleteFile: (id: string, path: string) =>
+    request<{ success: boolean }>(`/sftp/${id}/remove?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
+  sftpDeleteDir: (id: string, path: string) =>
+    request<{ success: boolean }>(`/sftp/${id}/rmdir?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
+  sftpChmod: (id: string, path: string, mode: number) =>
+    request<{ success: boolean }>(`/sftp/${id}/chmod`, { method: 'POST', body: JSON.stringify({ path, mode }) }),
+  sftpCreateFile: (id: string, path: string) =>
+    request<{ success: boolean }>(`/sftp/${id}/create-file`, { method: 'POST', body: JSON.stringify({ path }) }),
+  sftpSearch: (id: string, path: string, pattern: string) =>
+    request<SFTPFileSearchResult[]>(`/sftp/${id}/search?path=${encodeURIComponent(path)}&pattern=${encodeURIComponent(pattern)}`),
+  sftpDownloadUrl: (id: string, path: string) =>
+    `${BASE}/sftp/${id}/download?path=${encodeURIComponent(path)}`,
+  sftpUpload: async (id: string, destPath: string, file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('path', destPath)
+    const res = await fetch(`${BASE}/sftp/${id}/upload`, { method: 'POST', body: formData })
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }))
+      throw new Error(err.error || 'Upload failed')
+    }
+    return res.json()
+  },
 }

@@ -12,6 +12,17 @@ export function useWebSocket({ connectionId, onData }: UseWebSocketOptions) {
   const shouldReconnect = useRef(true)
   const keepaliveRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const setTabStatus = useTerminalStore(s => s.setTabStatus)
+  const sendBufferRef = useRef<string[]>([])
+
+  const flushBuffer = useCallback(() => {
+    const ws = wsRef.current
+    if (!ws || ws.readyState !== WebSocket.OPEN) return
+    const buffer = sendBufferRef.current
+    sendBufferRef.current = []
+    for (const data of buffer) {
+      ws.send(data)
+    }
+  }, [])
 
   const connect = useCallback(() => {
     shouldReconnect.current = true
@@ -25,6 +36,7 @@ export function useWebSocket({ connectionId, onData }: UseWebSocketOptions) {
     ws.onopen = () => {
       reconnectAttempt.current = 0
       setTabStatus(connectionId, 'connected')
+      flushBuffer()
     }
 
     ws.onmessage = (event) => {
@@ -68,11 +80,15 @@ export function useWebSocket({ connectionId, onData }: UseWebSocketOptions) {
     keepaliveRef.current = keepaliveInterval
 
     wsRef.current = ws
-  }, [connectionId, onData, setTabStatus])
+  }, [connectionId, onData, setTabStatus, flushBuffer])
 
   const send = useCallback((data: string | ArrayBuffer) => {
+    const text = typeof data === 'string' ? data : new TextDecoder().decode(data)
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(data)
+      wsRef.current.send(text)
+    } else {
+      // Buffer data for when connection re-establishes
+      sendBufferRef.current.push(text)
     }
   }, [])
 
@@ -85,6 +101,7 @@ export function useWebSocket({ connectionId, onData }: UseWebSocketOptions) {
     if (keepaliveRef.current) clearInterval(keepaliveRef.current)
     wsRef.current?.close()
     wsRef.current = null
+    sendBufferRef.current = []
   }, [])
 
   useEffect(() => {

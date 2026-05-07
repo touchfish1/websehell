@@ -18,6 +18,8 @@ import { decrypt } from './lib/crypto.js'
 import { ensureSecret } from './ensure-secret.js'
 import { DatabaseManager } from './db/database-manager.js'
 import { createDatabaseRouter } from './routes/database.js'
+import { SFTPManager } from './ssh/sftp-manager.js'
+import { createSFTPRouter } from './routes/sftp.js'
 
 // Ensure SERVER_SECRET is set
 ensureSecret()
@@ -25,6 +27,7 @@ ensureSecret()
 const PORT = parseInt(process.env.SERVER_PORT || '5003')
 const sessionManager = new SessionManager()
 const dbManager = new DatabaseManager()
+const sftpManager = new SFTPManager()
 
 async function main() {
   // Init DB (async — loads sql.js WASM)
@@ -39,6 +42,7 @@ async function main() {
   app.use('/api/keys', createKeysRouter(db, schema))
   app.use('/api/settings', createSettingsRouter(db, schema))
   app.use('/api/databases', createDatabaseRouter(db, schema, dbManager))
+  app.use('/api/sftp', createSFTPRouter(db, schema, sftpManager))
 
   // Production: serve built client static files
   const publicDir = path.join(process.cwd(), 'public')
@@ -79,6 +83,7 @@ async function main() {
     console.log('\nShutting down...')
     sessionManager.destroyAll()
     dbManager.destroyAll()
+    sftpManager.destroyAll()
     server.close()
     // Give db save interval a chance to flush, then exit
     setTimeout(() => process.exit(0), 500)
